@@ -13,14 +13,50 @@ font "C:\\Windows\\Fonts\\impact.ttf"
 font_size 140
 
 # ----------------------------------------
+# Pro/EDM look: post-processing grade, camera, palette
+# ----------------------------------------
+auto_palette 1
+palette_size 6
+
+post_fx 1
+bloom 1
+bloom_threshold 0.65
+bloom_intensity 0.55
+bloom_beat 0.6
+bloom_sigma 6
+bloom_scales 2
+grade 1
+grade_contrast 0.18
+grade_saturation 1.18
+grade_gain 1.02
+grade_gamma 0.98
+vignette 1
+vignette_strength 0.32
+vignette_power 2.4
+vignette_beat 0.05
+dither 1
+grain 1
+grain_amount 4.0
+chromatic 1
+ca_amount 0.0025
+
+camera 1
+cam_push 0.12
+cam_drift_x 8
+cam_drift_y 6
+cam_drift_period 18
+cam_drop 0.10
+cam_zoom_floor 1.04
+
+# ----------------------------------------
 # 1. Light Overlay
 # ----------------------------------------
 effect light_overlay {
     blob {
         anchor (0.09375, 0.166667)
         color (255, 245, 250)
-        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 0)) * cos(radians((t * 20) % 360 + 0 * 90)))))"
-        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 0)) * sin(radians((t * 20) % 360 + 0 * 90)))))"
+        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 0)) * cos(radians((t * 20) % 360 +0 * 90)))))"
+        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 0)) * sin(radians((t * 20) % 360 +0 * 90)))))"
         rx "int(180 * (0.9 + 0.1 * sin(t * 0.9 + 0)))"
         ry "int(120 * (0.9 + 0.1 * cos(t * 0.8 + 0)))"
         alpha 110
@@ -28,8 +64,8 @@ effect light_overlay {
     blob {
         anchor (0.90625, 0.166667)
         color (245, 255, 255)
-        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 1)) * cos(radians((t * 20) % 360 + 1 * 90)))))"
-        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 1)) * sin(radians((t * 20) % 360 + 1 * 90)))))"
+        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 1)) * cos(radians((t * 20) % 360 +1 * 90)))))"
+        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 1)) * sin(radians((t * 20) % 360 +1 * 90)))))"
         rx "int(180 * (0.9 + 0.1 * sin(t * 0.9 + 1)))"
         ry "int(120 * (0.9 + 0.1 * cos(t * 0.8 + 1)))"
         alpha 110
@@ -37,8 +73,8 @@ effect light_overlay {
     blob {
         anchor (0.09375, 0.833333)
         color (255, 255, 245)
-        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 2)) * cos(radians((t * 20) % 360 + 2 * 90)))))"
-        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 2)) * sin(radians((t * 20) % 360 + 2 * 90)))))"
+        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 2)) * cos(radians((t * 20) % 360 +2 * 90)))))"
+        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 2)) * sin(radians((t * 20) % 360 +2 * 90)))))"
         rx "int(180 * (0.9 + 0.1 * sin(t * 0.9 + 2)))"
         ry "int(120 * (0.9 + 0.1 * cos(t * 0.8 + 2)))"
         alpha 110
@@ -46,8 +82,8 @@ effect light_overlay {
     blob {
         anchor (0.90625, 0.833333)
         color (250, 245, 255)
-        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 3)) * cos(radians((t * 20) % 360 + 3 * 90)))))"
-        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 3)) * sin(radians((t * 20) % 360 + 3 * 90)))))"
+        cx "int(max(100, min(width - 100, anchor_x + (80 + 50 * sin(t * 0.6 + 3)) * cos(radians((t * 20) % 360 +3 * 90)))))"
+        cy "int(max(100, min(height - 100, anchor_y + (80 + 50 * sin(t * 0.6 + 3)) * sin(radians((t * 20) % 360 +3 * 90)))))"
         rx "int(180 * (0.9 + 0.1 * sin(t * 0.9 + 3)))"
         ry "int(120 * (0.9 + 0.1 * cos(t * 0.8 + 3)))"
         alpha 110
@@ -61,8 +97,8 @@ effect spectrum {
     bars 96
     max_height_ratio 0.35
     color (255, 255, 255)
-    alpha 150
-    boost 1.2
+    alpha "int(120 + 110 * drop_intensity())"
+    boost "1.2 + 1.3 * drop_intensity() + 0.4 * energy()"
 }
 
 # ----------------------------------------
@@ -106,7 +142,8 @@ effect smoke {
         alpha "int(25 + dist_ratio * 90)"
     }
     blob {
-        anchor (0.5625, 0.138889)
+        # Moved off the upper-center (face) so the smoke no longer swirls over it.
+        anchor (0.27, 0.08)
         color (255, 160, 160)
         cx "int(max(80, min(width - 80, anchor_x + 50 * sin(t * (1.6 + 4 * 0.20) + 4 * 1.1 + 0.3) + 30 * cos(t * (0.48 + 4 * 0.08) + 4 * 1.7 + 0.5))))"
         cy "int(max(80, min(height - 80, anchor_y + 50 * cos(t * (1.40 + 4 * 0.16) + 4 * 1.1 + 0.3) + 25 * sin(t * (0.36 + 4 * 0.06) + 4 * 1.7 + 0.5))))"
@@ -194,12 +231,12 @@ effect text {
 # 5. Glitch
 # ----------------------------------------
 effect glitch {
-    probability 0.20
+    probability "0.12 + 0.5 * drop_intensity()"
     corner_ratio 0.22
     max_waves 2
     min_shift 2
-    wave_height "8 + random() * 12"
-    base_shift "(random() - 0.5) * 10"
+    wave_height "8 + random() * 12 + 18 * drop_intensity()"
+    base_shift "(random() - 0.5) * 10 * (1 + 2 * drop_intensity())"
 }
 
 # ----------------------------------------
@@ -210,7 +247,7 @@ effect bass_shake {
     direction both
     decay 0.4
     oscillation_freq 7.0
-    rgb_split 2
+    rgb_split 0
     zoom 0.03
     idle_amount 1
     idle_freq 1.0
@@ -222,7 +259,7 @@ effect bass_shake {
 # ----------------------------------------
 effect sparkle {
     # spots = maximum simultaneous sparkles alive on screen at once
-    spots 4
+    spots "int(4 + 14 * drop_intensity())"
     base_radius 25
     radius_var 20
     base_alpha 200

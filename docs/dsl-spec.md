@@ -101,13 +101,75 @@ Top-level keys outside any `effect` block. All paths are relative to the `.dsl` 
 | `opening_duration` | float | `3.0` | Duration of the opening text phase. |
 | `base_image` | string | `"Bloom.png"` | Background image file path. |
 | `audio` | string | `"Bloom.wav"` | Audio file path. |
-| `blob_scale` | int | `8` | Downscale factor for blob rendering optimization. |
+| `blob_scale` | int | `8` | Downscale factor for blob rendering optimization. Lower = sharper blobs but markedly slower (cost grows ~quadratically). |
+| `blob_interp` | string | `"cubic"` | Blob upscale interpolation: `"cubic"` (smooth, default), `"linear"` (fastest), `"lanczos"` (sharpest). |
+| `blob_blur` | float | `0.0` | Extra Gaussian softening of blob layers, in units of `blob_scale` (e.g. `0.5` → sigma `0.5*blob_scale`). `0` disables. |
+| `linear_light` | int | `0` | When `1`, blob/sparkle/spectrum compositing is done in linear (gamma-correct) light for richer glows and smoother additive bloom. Higher quality but ~30% slower per frame. |
+| `spectrum_smoothing` | float | `0.6` | Temporal smoothing of the spectrum (instant attack, eased release) to remove flicker. `0` disables; closer to `1` = smoother/slower decay. |
 | `beat_decay` | float | `0.35` | Beat intensity decay time in seconds. |
 | `preset` | string | `"medium"` | x264 encoding preset. Slower presets yield better compression. Options: `"ultrafast"`, `"superfast"`, `"veryfast"`, `"faster"`, `"fast"`, `"medium"`, `"slow"`, `"slower"`, `"veryslow"`. |
 | `workers` | int | *(CPU count)* | Parallel processes for frame generation. Use `1` to force single-threaded rendering. |
 | `threads` | int | *(CPU count)* | FFmpeg encoder thread count. |
 | `font` | string | `"C:\\Windows\\Fonts\\impact.ttf"` | Font file path for text effects. |
 | `font_size` | int | `140` | Font size for text effects. |
+
+### 4.1 Palette
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `palette_size` | int | `6` | Number of dominant colors extracted from the base image (k-means). Exposed to expressions as `palette(i)` (see §5). |
+| `auto_palette` | int | `0` | When `1`, reassigns every literal effect `color` from the palette cyclically (expression-string colors are left untouched). |
+
+### 4.2 Post-processing grade (`post_fx`)
+
+A whole-frame grade applied after all effects. Enabled by `post_fx 1`; each stage has its own toggle.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `post_fx` | int | `0` | Master toggle for the post-processing grade stage. |
+| `bloom` | int | `1` | HDR bloom — bright areas glow (linear-light). The signature EDM look; also the priciest stage. |
+| `bloom_threshold` | float | `0.65` | Linear-light brightness above which pixels bloom. |
+| `bloom_intensity` | float | `0.55` | Bloom add-back strength. |
+| `bloom_beat` | float | `0.6` | Extra bloom intensity scaled by bass intensity (beat-pulsed glow). |
+| `bloom_sigma` | float | `6.0` | Blur radius of the bloom. |
+| `bloom_scales` | int | `2` | Number of blur scales (1–3). Main performance knob. |
+| `bloom_mono` | int | `0` | `1` = single-channel bloom (cheaper, whiter). |
+| `grade` | int | `1` | Tone curve (S-curve contrast + lift/gamma/gain) + saturation. |
+| `grade_contrast` | float | `0.18` | Soft S-curve contrast amount. |
+| `grade_saturation` | float | `1.18` | Saturation multiplier. |
+| `grade_gain` | float | `1.02` | Highlight gain. |
+| `grade_gamma` | float | `0.98` | Gamma adjustment. |
+| `grade_lift` | float | `0.0` | Shadow lift. |
+| `vignette` | int | `1` | Radial edge darkening. |
+| `vignette_strength` | float | `0.32` | Darkening amount at the corners. |
+| `vignette_power` | float | `2.4` | Falloff curve. |
+| `vignette_beat` | float | `0.05` | Eases the vignette open on the beat. |
+| `dither` | int | `1` | Ordered (Bayer) dithering before 8-bit quantization — removes banding. |
+| `dither_strength` | float | `1.0` | Dither amplitude in LSB. |
+| `grain` | int | `1` | Luminance-aware film grain. |
+| `grain_amount` | float | `4.0` | Grain strength. |
+| `grain_luma` | int | `1` | `1` = more grain in shadows. |
+| `chromatic` | int | `0` | Radial chromatic aberration (R/B split toward edges). |
+| `ca_amount` | float | `0.0025` | Aberration magnitude. |
+| `dof` | int | `0` | Radial pseudo depth-of-field: sharp center, blurred edges. |
+| `dof_strength` | float | `0.35` | Max edge blur weight. |
+| `dof_sigma` | float | `7.0` | Background blur radius. |
+| `dof_beat` | float | `0.15` | Beat-pulses the blur weight. |
+| `dof_power` | float | `2.0` | Radial falloff of the blur. |
+
+### 4.3 Camera (`camera`)
+
+A per-frame affine move applied to the base image (a slow push-in + drift + drop-reactive zoom).
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `camera` | int | `0` | Master toggle for the camera move. |
+| `cam_push` | float | `0.12` | Total slow push-in (zoom) over the clip. |
+| `cam_drift_x` | float | `8.0` | Horizontal drift amplitude (px). |
+| `cam_drift_y` | float | `6.0` | Vertical drift amplitude (px). |
+| `cam_drift_period` | float | `18.0` | Drift period in seconds. |
+| `cam_drop` | float | `0.10` | Extra sustained zoom scaled by audio energy (punch-in on the drop). |
+| `cam_zoom_floor` | float | `1.04` | Baseline zoom (>1 prevents border reveal under drift). |
 
 ---
 
@@ -144,16 +206,28 @@ Any string value is evaluated as a Python expression at **frame generation time*
 | `exp(x)`, `log(x)` | Exponential / natural logarithm. |
 | `ceil(x)`, `floor(x)` | Ceiling / floor. |
 | `pi` | Mathematical constant π. |
-| `beat_intensity(decay=0.35)` | Returns beat proximity intensity (0.0~1.0). Available only when audio analysis is enabled. |
+| `beat_intensity(decay=0.35)` | Beat proximity intensity (0.0~1.0). |
+| `downbeat_intensity(decay=0.6)` | Bar-start (downbeat) proximity intensity (0.0~1.0); bigger, slower accents than `beat_intensity`. |
+| `energy()` | Normalized RMS loudness at time `t` (0.0~1.0). The master "how full is it now" signal. |
+| `drop_intensity()` | 1.0 at a detected drop, easing to 0 over `drop_decay` seconds. |
+| `build_intensity()` | 0→1 riser over the bars leading into a drop; 0 elsewhere. |
+| `palette(i)` | The i-th dominant base-image color as an `(r, g, b)` tuple (wraps). For `color` fields. |
+| `palette_n` | Number of palette colors. |
+
+Audio signals return `0.0` when audio analysis is unavailable. **`color` fields accept expressions** when given as a quoted string, e.g. `color "palette(0)"`.
+
+### Eval-able numeric fields
+
+Besides blob `cx/cy/rx/ry/alpha`, these now accept expressions too: spectrum `alpha`/`boost`, glitch `probability`, sparkle `spots`. This lets effects react to the music, e.g. `boost "1.2 + 1.3 * drop_intensity()"`.
 
 ### Example Expressions
 
 ```
 "80 + 50 * sin(t * 0.6 + index)"
-"(140 + 70 * dist_ratio) * (0.95 + 0.05 * sin(t * 0.6 + index * 0.8))"
-"int(25 + dist_ratio * 90)"
-"8 + random() * 12"
-"(random() - 0.5) * 10"
+"int(120 + 110 * drop_intensity())"
+"1.2 + 1.3 * drop_intensity() + 0.4 * energy()"
+"int(4 + 14 * drop_intensity())"
+"palette(0)"
 ```
 
 ---
@@ -200,7 +274,10 @@ Renders audio spectrum bars at the bottom of the frame.
 | `max_height_ratio` | float | `0.35` | Maximum bar height as a ratio of frame height. |
 | `color` | tuple `(r, g, b)` | `(255, 255, 255)` | Bar color. |
 | `alpha` | int | `150` | Bar alpha (0~255). |
-| `boost` | float | `1.2` | Height boost multiplier. |
+| `boost` | float | `1.2` | Height boost. Heights use a `tanh` soft-knee, so loud bars taper toward `max_h` instead of hard-clipping flat. |
+| `spectrum_interp` | int | `1` | When `1`, bar heights are linearly interpolated between adjacent bars for a smooth envelope (no stepped edges); `0` = nearest-bar (stepped). |
+
+Temporal flicker is removed via the global `spectrum_smoothing` setting (see §4).
 
 ---
 
@@ -244,7 +321,7 @@ Renders sliding/fading text during the opening phase (`t < opening_duration`).
 | `fade_duration` | float | Duration of the fade-in. |
 | `start_pos` | tuple `(x, y)` | Starting position. Supports **relative** `0.0~1.0` floats (see §3). |
 | `end_pos` | tuple `(x, y)` | Ending position. Supports **relative** `0.0~1.0` floats (see §3). |
-| `easing` | string | Easing name. Supported: `"ease_out_cubic"`, `"linear"`. |
+| `easing` | string | Easing name (see §7 for the full list). |
 
 ---
 
@@ -277,7 +354,9 @@ Applies bass-onset-driven camera shake with optional RGB chromatic split. Shift 
 | `idle_amount` | float | `2.5` | Micro-shake amplitude during sustained bass. |
 | `idle_freq` | float | `3.0` | Micro-shake frequency. |
 | `y_ratio` | float | `1.0` | Vertical shake multiplier relative to horizontal. |
-| `zoom` | float | *(ignored)* | Reserved; zoom shake is not applied at runtime. |
+| `zoom` | float | `0.0` | Max scale-up punch-in on bass onsets (e.g. `0.03` = up to +3%), eased by the onset envelope. Applied via the same affine transform as the shake. |
+
+Shift, zoom, and RGB split are combined into one sub-pixel `cv2.warpAffine` per channel, so motion is smooth instead of stepping at integer pixels.
 
 ---
 
@@ -293,13 +372,14 @@ Renders additive sparkle blobs driven by bass intensity. Sparkles spawn near fra
 | `base_alpha` | int | `150` | Base alpha (0~255). |
 | `color` | tuple `(r, g, b)` | `(255, 255, 255)` | Sparkle color. |
 | `edge_bias` | float | `0.7` | Probability (0~1) to spawn near frame edges. |
-| `threshold` | float | `0.05` | Minimum bass intensity to spawn (legacy; spawning uses intensity directly). |
+| `threshold` | float | `0.0` | Minimum (scaled) bass intensity required to spawn sparkles; quieter passages spawn none. |
 | `intensity_scale` | float | `1.5` | Bass intensity multiplier. |
 | `pulse_freq` | float | `8.0` | Alpha pulse frequency. |
 | `decay` | float | `0.15` | Sparkle lifetime in seconds. |
 | `central_exclusion` | float | `0.35` | Excluded central region ratio (0~1). |
 | `brightness_boost` | float | `2.5` | Additive blend multiplier. |
 | `fade_mode` | string | `"exponential"` | Fade curve: `"exponential"` or `"linear"`. |
+| `fade_sharpness` | float | `3.0` | Exponential fade steepness (only when `fade_mode` is `"exponential"`); higher = snappier fade-out. |
 | `alpha_cutoff` | float | `0.0` | Skip blobs below this alpha. |
 
 ---
@@ -310,8 +390,13 @@ Available easing names for the `text` effect:
 
 | Name | Description |
 |------|-------------|
-| `ease_out_cubic` | `1 - (1 - x)^3` |
 | `linear` | `x` (no easing) |
+| `ease_in_cubic` | `x^3` (slow start) |
+| `ease_out_cubic` | `1 - (1 - x)^3` (slow end) |
+| `ease_in_out_cubic` | slow start and end |
+| `ease_out_quint` | `1 - (1 - x)^5` (stronger ease-out) |
+| `ease_out_expo` | exponential ease-out (very fast settle) |
+| `ease_out_back` | slight overshoot past the target (springy) |
 
 ---
 

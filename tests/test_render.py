@@ -13,6 +13,7 @@ from dullmv.engine import (
     _build_text_overlay_rgba,
     _get_light_overlay_blobs,
     _get_sparkle_blobs,
+    _resolve_color,
     precompute_blob_lookup,
     precompute_sparkle_lookup,
     precompute_text_overlay_lookup,
@@ -191,8 +192,10 @@ def test_render_frame_representative_pixels():
     assert frame15[179, 160, 0] == 150
     assert frame15[179, 160, 1] == 182
     assert frame15[179, 160, 2] == 150
-    assert int(frame15.sum()) == 9657924
-    assert int(frame30.sum()) == 9657924
+    # Golden sums reflect the tanh soft-knee spectrum (bars taper instead of
+    # hard-clipping at max_h), so totals are lower than the old hard-clip render.
+    assert int(frame15.sum()) == 8870004
+    assert int(frame30.sum()) == 8870004
 
 
 def test_parallel_matches_sequential(monkeypatch):
@@ -297,5 +300,70 @@ def test_template_effects_parallel_matches_sequential():
     seq_frames = _sequential_frames(effects, ctx, n_frames)
     par_frames = _parallel_frames(effects, ctx, n_frames)
 
+    for fi in range(n_frames):
+        assert np.array_equal(seq_frames[fi], par_frames[fi]), f"frame {fi} mismatch"
+
+
+def test_palette_extraction_deterministic():
+    from dullmv.generator import _extract_palette
+
+    img = np.zeros((90, 160, 3), dtype=np.uint8)
+    img[:, :80] = (200, 40, 40)
+    img[:, 80:] = (40, 40, 200)
+    assert _extract_palette(img, k=4) == _extract_palette(img, k=4)
+
+
+def test_musical_sync_env_defaults_neutral():
+    from dullmv.engine import _eval_param, create_eval_env
+
+    env = create_eval_env(1.0, 320, 180, _base_ctx())
+    for expr in ("energy()", "drop_intensity()", "build_intensity()", "downbeat_intensity()"):
+        assert _eval_param(expr, env) == 0.0
+    assert _resolve_color("palette(0)", env) == (255, 255, 255)
+
+
+def _edm_ctx(n_frames):
+    from dullmv.generator import _build_post_config
+
+    ctx = _base_ctx(n_frames=n_frames)
+    n_hop = 300
+    ctx["energy_curve"] = np.linspace(0.2, 1.0, n_hop, dtype=np.float32)
+    ctx["build_curve"] = np.linspace(0.0, 1.0, n_hop, dtype=np.float32)
+    ctx["downbeat_times"] = np.array([0.0, 0.4, 0.8], dtype=np.float32)
+    ctx["drop_times"] = np.array([0.3], dtype=np.float32)
+    ctx["drop_decay"] = 4.0
+    ctx["downbeat_decay"] = 0.6
+    ctx["palette"] = [(200, 60, 90), (60, 150, 180), (200, 170, 60)]
+    ctx["palette_n"] = 3
+    ctx["post"] = _build_post_config(
+        {"post_fx": 1, "bloom": 1, "grade": 1, "vignette": 1, "grain": 1, "chromatic": 1, "dof": 1}
+    )
+    ctx["camera"] = True
+    ctx["cam_zoom"] = np.full(n_frames, 1.05, dtype=np.float32)
+    ctx["cam_tx"] = np.linspace(0.0, 5.0, n_frames, dtype=np.float32)
+    ctx["cam_ty"] = np.linspace(0.0, 3.0, n_frames, dtype=np.float32)
+    return ctx
+
+
+def test_post_fx_camera_palette_sync_parallel_matches_sequential():
+    n_frames = 20
+    ctx = _edm_ctx(n_frames)
+    effects = [
+        {
+            "_name": "spectrum",
+            "bars": 48,
+            "color": "palette(0)",
+            "alpha": "int(120 + 100 * drop_intensity())",
+            "boost": "1.2 + 0.5 * energy()",
+        },
+        {
+            "_name": "glitch",
+            "probability": "0.1 + 0.5 * drop_intensity()",
+            "max_waves": 1,
+            "min_shift": 2,
+        },
+    ]
+    seq_frames = _sequential_frames(effects, ctx, n_frames)
+    par_frames = _parallel_frames(effects, ctx, n_frames)
     for fi in range(n_frames):
         assert np.array_equal(seq_frames[fi], par_frames[fi]), f"frame {fi} mismatch"
